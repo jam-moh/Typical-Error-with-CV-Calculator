@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Typical Error & Reliability Calculator</title>
+
+<style>
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: linear-gradient(to right, #0f2027, #203a43, #2c5364);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
+  min-height: 100vh;
+}
+
+h1 { text-align: center; }
+
+.controls {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.controls input, .controls select {
+  width: 80px;
+  padding: 5px;
+  text-align: center;
+}
+
+textarea {
+  width: 100%;
+  max-width: 700px;
+  height: 100px;
+  margin-top: 10px;
+  padding: 5px;
+  background: #111;
+  color: #0ff;
+  border: none;
+  border-radius: 5px;
+  font-family: monospace;
+}
+
+table {
+  border-collapse: collapse;
+  margin-top: 20px;
+  width: 100%;
+  max-width: 700px;
+}
+
+th, td {
+  border: 1px solid rgba(255,255,255,0.2);
+  padding: 8px;
+  text-align: center;
+  background: rgba(255,255,255,0.05);
+}
+
+input[type="number"] {
+  width: 70px;
+  padding: 4px;
+  background: #111;
+  color: #0ff;
+  border: none;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.results {
+  margin-top: 25px;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 20px;
+  border-radius: 12px;
+  font-size: 1.2rem;
+  max-width: 700px;
+  width: 100%;
+}
+
+.result-number {
+  color: #00ffd5;
+  font-weight: bold;
+}
+
+.interpretation {
+  margin-top: 15px;
+  background: rgba(255,255,255,0.05);
+  padding: 15px;
+  border-radius: 12px;
+  max-width: 700px;
+  width: 100%;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.footer {
+  margin-top: 20px;
+  font-size: 0.9rem;
+  color: #aaa;
+  text-align: left;
+}
+
+.formulas {
+  margin-top: 20px;
+  background: rgba(255,255,255,0.05);
+  padding: 15px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  max-width: 700px;
+  width: 100%;
+  line-height: 1.6;
+}
+</style>
+</head>
+
+<body>
+
+<h1>📊 Typical Error & Reliability Calculator</h1>
+
+<div class="controls">
+  Individuals:
+  <input type="number" id="peopleCount" value="5" min="2">
+  &nbsp;&nbsp;
+  Trials:
+  <select id="trialMode">
+    <option value="2">2 Trials</option>
+    <option value="3" selected>3 Trials</option>
+  </select>
+</div>
+
+<textarea id="pasteData" placeholder="Paste your Excel data here (columns for Trial1, Trial2, Trial3)..."></textarea>
+
+<table>
+<thead>
+<tr>
+  <th>Person</th>
+  <th>Trial 1</th>
+  <th>Trial 2</th>
+  <th class="trial3Col">Trial 3</th>
+  <th>Diff 2–1</th>
+  <th class="diff32Col">Diff 3–2</th>
+</tr>
+</thead>
+<tbody id="scoreTable"></tbody>
+</table>
+
+<div class="results">
+  📉 SD of Differences:
+  <span class="result-number" id="sdValue">0.00</span><br><br>
+
+  🧪 Typical Error (TE = SD ÷ √2):
+  <span class="result-number" id="teValue">0.00</span><br><br>
+
+  🧠 SEM:
+  <span class="result-number" id="semValue">0.00</span><br><br>
+
+  🚨 MDC<sub>95</sub>:
+  <span class="result-number" id="mdcValue">0.00</span><br><br>
+
+  CV (%):
+  <span class="result-number" id="cvValue">0.00</span><br><br>
+
+  Mean Bias:
+  <span class="result-number" id="biasValue">0.00</span><br>
+  LoA:
+  <span class="result-number" id="loaValue">–</span><br><br>
+
+  📊 Reliability:
+  <span id="relType">ICC:</span> <span class="result-number" id="relValue">0.00</span>
+</div>
+
+<div class="interpretation" id="interpretation">
+  Interpretation will appear here.
+</div>
+
+<div class="formulas">
+<b>Formulas Reference:</b><br>
+Typical Error (TE) = SD of differences ÷ √2<br>
+SEM = SD × √(1 − r)<br>
+MDC<sub>95</sub> = 1.96 × SEM × √2<br>
+CV (%) = SD of raw scores ÷ Mean of raw scores × 100<br>
+Mean Bias = mean difference (Trial2 − Trial1)<br>
+Limits of Agreement (LoA) = Mean Bias ± 1.96 × SD_diff<br>
+ICC (for 3 trials) = variance_between_subjects / (variance_between_subjects + variance_within_subjects)<br>
+r (for 2 trials) = 1 − (SD_diff² / SD_raw²)
+</div>
+
+<div class="footer">
+Pure HTML + Vanilla JS · Journal-ready reliability & agreement calculator
+</div>
+
+<script>
+const table = document.getElementById('scoreTable');
+const peopleInput = document.getElementById('peopleCount');
+const trialMode = document.getElementById('trialMode');
+const pasteData = document.getElementById('pasteData');
+
+const sdValue  = document.getElementById('sdValue');
+const teValue  = document.getElementById('teValue');
+const semValue = document.getElementById('semValue');
+const mdcValue = document.getElementById('mdcValue');
+const cvValue  = document.getElementById('cvValue');
+const biasValue= document.getElementById('biasValue');
+const loaValue = document.getElementById('loaValue');
+const relValue = document.getElementById('relValue');
+const relType  = document.getElementById('relType');
+const interpDiv= document.getElementById('interpretation');
+
+function generateTable(n) {
+  table.innerHTML = '';
+  const mode3 = trialMode.value === '3';
+  for (let i = 0; i < n; i++) {
+    const row = document.createElement('tr');
+    row.innerHTML = `
+      <td>Person ${i+1}</td>
+      <td><input type="number" step="any" class="t1" data-row="${i}"></td>
+      <td><input type="number" step="any" class="t2" data-row="${i}"></td>
+      <td class="trial3Col"><input type="number" step="any" class="t3" data-row="${i}" ${mode3 ? '' : 'disabled'}></td>
+      <td id="d21-${i}">–</td>
+      <td class="diff32Col" id="d32-${i}">–</td>
+    `;
+    table.appendChild(row);
+  }
+  updateColumnVisibility();
+  attachListeners();
+  updateResults();
+}
+
+function updateColumnVisibility() {
+  const mode3 = trialMode.value === '3';
+  document.querySelectorAll('.trial3Col').forEach(td => td.style.display = mode3 ? '' : 'none');
+  document.querySelectorAll('.diff32Col').forEach(td => td.style.display = mode3 ? '' : 'none');
+}
+
+function parsePasteData() {
+  const text = pasteData.value.trim();
+  if(!text) return;
+  const rows = text.split(/\r?\n/);
+  const n = rows.length;
+  peopleInput.value = n;
+  generateTable(n);
+  const mode3 = trialMode.value==='3';
+  rows.forEach((line,i)=>{
+    const cols = line.split(/\t|,/).map(x=>parseFloat(x));
+    if(!isNaN(cols[0])) document.querySelector(`.t1[data-row="${i}"]`).value=cols[0];
+    if(!isNaN(cols[1])) document.querySelector(`.t2[data-row="${i}"]`).value=cols[1];
+    if(mode3 && !isNaN(cols[2])) document.querySelector(`.t3[data-row="${i}"]`).value=cols[2];
+  });
+  updateResults();
+}
+
+function getDifferences() {
+  const diffs = [];
+  const n = document.querySelectorAll('.t1').length;
+  const mode3 = trialMode.value==='3';
+  let biasSum = 0, biasCount = 0;
+
+  for(let i=0;i<n;i++){
+    const t1=parseFloat(document.querySelector(`.t1[data-row="${i}"]`).value);
+    const t2=parseFloat(document.querySelector(`.t2[data-row="${i}"]`).value);
+    const t3=parseFloat(document.querySelector(`.t3[data-row="${i}"]`).value);
+
+    if(!isNaN(t1)&&!isNaN(t2)){
+      const d21 = t2-t1;
+      diffs.push(d21);
+      biasSum += d21;
+      biasCount++;
+      document.getElementById(`d21-${i}`).textContent=d21.toFixed(2);
+    } else document.getElementById(`d21-${i}`).textContent='–';
+
+    if(mode3 && !isNaN(t2) && !isNaN(t3)){
+      const d32 = t3-t2;
+      diffs.push(d32);
+      document.getElementById(`d32-${i}`).textContent=d32.toFixed(2);
+    } else if(mode3) document.getElementById(`d32-${i}`).textContent='–';
+  }
+  return {diffs, meanBias: biasCount>0?biasSum/biasCount:0};
+}
+
+function calculateSD(values) {
+  if(values.length<2) return 0;
+  const mean = values.reduce((a,b)=>a+b,0)/values.length;
+  const varian = values.reduce((s,x)=>s+(x-mean)**2,0)/(values.length-1);
+  return Math.sqrt(varian);
+}
+
+function getAllRawScores() {
+  const raw=[];
+  const n=document.querySelectorAll('.t1').length;
+  const mode3 = trialMode.value==='3';
+  for(let i=0;i<n;i++){
+    const t1=parseFloat(document.querySelector(`.t1[data-row="${i}"]`).value);
+    const t2=parseFloat(document.querySelector(`.t2[data-row="${i}"]`).value);
+    const t3=parseFloat(document.querySelector(`.t3[data-row="${i}"]`).value);
+    if(!isNaN(t1)) raw.push(t1);
+    if(!isNaN(t2)) raw.push(t2);
+    if(mode3 && !isNaN(t3)) raw.push(t3);
+  }
+  return raw;
+}
+
+function calculateR(sd_diff, rawScores) {
+  if(rawScores.length<2 || sd_diff===0) return 0;
+  const sd_raw = calculateSD(rawScores);
+  if(sd_raw===0) return 0;
+  let r = 1 - (sd_diff*sd_diff)/(sd_raw*sd_raw);
+  return Math.min(Math.max(r,0),1);
+}
+
+function calculateICC(nSubjects, trialData) {
+  if(nSubjects<2) return 0;
+  const meansPerSubject = trialData.map(trials=>{
+    const nums = trials.filter(x=>!isNaN(x));
+    if(nums.length===0) return 0;
+    return nums.reduce((a,b)=>a+b,0)/nums.length;
+  });
+  const grandMean = meansPerSubject.reduce((a,b)=>a+b,0)/nSubjects;
+  const varBetween = meansPerSubject.reduce((s,m)=>s+(m-grandMean)**2,0)/(nSubjects-1);
+  let varWithin=0;
+  for(let i=0;i<nSubjects;i++){
+    const trials=trialData[i].filter(x=>!isNaN(x));
+    if(trials.length>1){
+      const m = trials.reduce((a,b)=>a+b,0)/trials.length;
+      varWithin += trials.reduce((s,x)=>s+(x-m)**2,0)/(trials.length-1);
+    }
+  }
+  varWithin = varWithin/nSubjects;
+  return Math.min(Math.max(varBetween/(varBetween+varWithin),0),1);
+}
+
+function updateResults(){
+  const {diffs, meanBias} = getDifferences();
+  const sd = calculateSD(diffs);
+  const te = sd/Math.sqrt(2);
+
+  const rawScores = getAllRawScores();
+  const mode3 = trialMode.value==='3';
+  let reliability=0;
+  if(mode3){
+    const nSubjects = document.querySelectorAll('.t1').length;
+    const trialData=[];
+    for(let i=0;i<nSubjects;i++){
+      trialData.push([
+        parseFloat(document.querySelector(`.t1[data-row="${i}"]`).value),
+        parseFloat(document.querySelector(`.t2[data-row="${i}"]`).value),
+        parseFloat(document.querySelector(`.t3[data-row="${i}"]`).value)
+      ]);
+    }
+    reliability=calculateICC(nSubjects,trialData);
+    relType.textContent="ICC:";
+  } else {
+    reliability=calculateR(sd, rawScores);
+    relType.textContent="r:";
+  }
+
+  const sem = sd*Math.sqrt(1-reliability);
+  const mdc = 1.96*sem*Math.sqrt(2);
+
+  const meanRaw = rawScores.reduce((a,b)=>a+b,0)/rawScores.length;
+  const sdRaw = calculateSD(rawScores);
+  const cv = meanRaw>0? (sdRaw/meanRaw*100):0;
+  const loaLower = meanBias - 1.96*sd;
+  const loaUpper = meanBias + 1.96*sd;
+
+  sdValue.textContent=sd.toFixed(2);
+  teValue.textContent=te.toFixed(2);
+  semValue.textContent=sem.toFixed(2);
+  mdcValue.textContent=mdc.toFixed(2);
+  cvValue.textContent=cv.toFixed(2);
+  biasValue.textContent=meanBias.toFixed(2);
+  loaValue.textContent=`${loaLower.toFixed(2)} to ${loaUpper.toFixed(2)}`;
+  relValue.textContent=reliability.toFixed(2);
+
+  // Generate interpretation
+  let interp = '';
+  interp += `Typical Error (TE) = ${te.toFixed(2)}: indicates trial-to-trial variability.\n`;
+  interp += `SEM = ${sem.toFixed(2)}: expected individual measurement error.\n`;
+  interp += `MDC95 = ${mdc.toFixed(2)}: smallest change considered real.\n`;
+  interp += `CV = ${cv.toFixed(2)}%: relative variability; lower is better.\n`;
+  interp += `Mean Bias = ${meanBias.toFixed(2)}; LoA = ${loaLower.toFixed(2)} to ${loaUpper.toFixed(2)}: systematic difference and expected difference range.\n`;
+  interp += `${mode3?`ICC = ${reliability.toFixed(2)}`:`r = ${reliability.toFixed(2)}`}: reliability coefficient; closer to 1 = excellent repeatability.`;
+  interpDiv.textContent = interp;
+}
+
+function attachListeners(){
+  document.querySelectorAll('input[type="number"]').forEach(input=>{
+    input.addEventListener('input',updateResults);
+  });
+  trialMode.addEventListener('change',()=>{
+    generateTable(parseInt(peopleInput.value));
+  });
+  pasteData.addEventListener('paste',()=>{
+    setTimeout(parsePasteData,50);
+  });
+}
+
+peopleInput.addEventListener('change',()=>{
+  const n = Math.max(2,parseInt(peopleInput.value));
+  peopleInput.value=n;
+  generateTable(n);
+});
+
+generateTable(parseInt(peopleInput.value));
+attachListeners();
+</script>
+
+</body>
+</html>
